@@ -9,7 +9,7 @@ from priceTellerBot.services.auth import LOGIN_ROLES, authenticate, create_acces
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
-@router.post("/login", response_model=TokenResponse, summary="Log in as an administrator")
+@router.post("/login", response_model=TokenResponse, summary="Log in as an administrator, reporter, or customer")
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     user = authenticate(db, payload.email, payload.password)
     if user is None or user.role not in LOGIN_ROLES:

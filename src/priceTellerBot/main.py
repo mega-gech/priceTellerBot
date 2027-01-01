@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from priceTellerBot.routers.catalog import router as catalog_router
 from priceTellerBot.routers.auth import router as auth_router
+from priceTellerBot.routers.prices import router as prices_router
 
 app = FastAPI(
     title="PriceTellerBot Price AI API",
@@ -14,6 +15,7 @@ app = FastAPI(
 )
 app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(prices_router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)

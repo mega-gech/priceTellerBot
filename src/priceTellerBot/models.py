@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    BigInteger,
     ForeignKey,
     Index,
     Integer,
@@ -49,6 +50,15 @@ class User(TimestampMixin, Base):
     entered_prices: Mapped[list["Price"]] = relationship(back_populates="entered_by")
     price_history_entries: Mapped[list["PriceHistory"]] = relationship(back_populates="changed_by")
     audit_logs: Mapped[list["AdminAuditLog"]] = relationship(back_populates="actor")
+
+
+class TelegramUserProfile(TimestampMixin, Base):
+    """Telegram identity and language preference, independent of web accounts."""
+    __tablename__ = "telegram_user_profiles"
+    __table_args__ = (CheckConstraint("language IN ('en', 'am')", name="telegram_language_allowed"),)
+
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), nullable=False, default="en", server_default="en")
 
 
 class MaterialCategory(TimestampMixin, Base):
@@ -159,6 +169,7 @@ class Price(TimestampMixin, Base):
         CheckConstraint("length(currency) = 3", name="currency_iso_code_length"),
         CheckConstraint("effective_to IS NULL OR effective_to > effective_from", name="effective_window_valid"),
         Index("ix_prices_location_id", "location_id"),
+        Index("ix_prices_market_id", "market_id"),
         Index("ix_prices_entered_by_id", "entered_by_id"),
         Index("ix_prices_effective_from", "effective_from"),
     )
@@ -166,6 +177,9 @@ class Price(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     material_id: Mapped[int] = mapped_column(ForeignKey("materials.id", ondelete="RESTRICT"), nullable=False)
     location_id: Mapped[int] = mapped_column(ForeignKey("locations.id", ondelete="RESTRICT"), nullable=False)
+    # Optional normalized market hierarchy link. ``location_id`` remains for
+    # compatibility with existing deployments and legacy location records.
+    market_id: Mapped[int | None] = mapped_column(ForeignKey("markets.id", ondelete="RESTRICT"))
     entered_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ETB", server_default="ETB")
@@ -177,11 +191,21 @@ class Price(TimestampMixin, Base):
 
     material: Mapped[Material] = relationship(back_populates="prices")
     location: Mapped[Location] = relationship(back_populates="prices")
+    market: Mapped[Market | None] = relationship()
     entered_by: Mapped[User] = relationship(back_populates="entered_prices")
     history: Mapped[list["PriceHistory"]] = relationship(
         back_populates="price",
         order_by=lambda: (PriceHistory.recorded_at, PriceHistory.id),
     )
+
+    @property
+    def stale(self) -> bool:
+        """A price is stale after 30 days from its effective date (UTC)."""
+        from datetime import datetime, timedelta, timezone
+        effective = self.effective_from
+        if effective.tzinfo is None:
+            effective = effective.replace(tzinfo=timezone.utc)
+        return effective < datetime.now(timezone.utc) - timedelta(days=30)
 
 
 class PriceHistory(Base):

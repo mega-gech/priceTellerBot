@@ -14,6 +14,7 @@ def create_price(
     *,
     material_id: int,
     location_id: int,
+    market_id: int | None = None,
     entered_by: User,
     amount: Decimal,
     unit: str,
@@ -22,11 +23,12 @@ def create_price(
     note: str | None = None,
 ) -> Price:
     """Create a price and its initial history snapshot in the same transaction."""
-    if not entered_by.is_admin or not entered_by.is_active:
+    if not (entered_by.is_admin or entered_by.role in {"admin", "super_admin"}) or not entered_by.is_active:
         raise ValueError("Only an active administrator can create prices")
     price = Price(
         material_id=material_id,
         location_id=location_id,
+        market_id=market_id,
         entered_by=entered_by,
         amount=amount,
         currency=currency,
@@ -61,6 +63,7 @@ def update_price(
     effective_to: datetime | None = None,
     unit: str | None = None,
     currency: str | None = None,
+    market_id: int | None = None,
     note: str | None = None,
 ) -> Price:
     """Update a current price while appending a complete old/new snapshot.
@@ -68,7 +71,7 @@ def update_price(
     Callers own transaction commit/rollback. A row lock serializes concurrent
     updates on PostgreSQL so snapshots cannot race each other.
     """
-    if not changed_by.is_admin or not changed_by.is_active:
+    if not (changed_by.is_admin or changed_by.role in {"admin", "super_admin"}) or not changed_by.is_active:
         raise ValueError("Only an active administrator can change prices")
     locked_price = session.scalar(
         select(Price)
@@ -90,6 +93,8 @@ def update_price(
     locked_price.unit = unit if unit is not None else old["unit"]
     locked_price.effective_from = effective_from
     locked_price.effective_to = effective_to
+    if market_id is not None:
+        locked_price.market_id = market_id
     session.add(
         PriceHistory(
             price=locked_price,

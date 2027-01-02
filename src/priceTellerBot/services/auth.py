@@ -11,7 +11,7 @@ from priceTellerBot.models import User
 
 password_hasher = PasswordHasher()
 ADMIN_ROLES = frozenset({"super_admin", "admin"})
-LOGIN_ROLES = ADMIN_ROLES | {"market_reporter"}
+LOGIN_ROLES = ADMIN_ROLES | {"market_reporter", "customer"}
 KNOWN_ROLES = LOGIN_ROLES | {"customer"}
 
 def hash_password(password: str) -> str:
